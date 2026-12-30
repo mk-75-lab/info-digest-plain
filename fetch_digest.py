@@ -422,6 +422,8 @@ def render_html(
         sec_name = html.escape(sec["name"])
         items: list[Article] = sec["articles"]
         count = len(items)
+        visible = max(1, int(sec.get("visible_items", 20)))
+        visible = min(visible, count) if count else visible
 
         nav_links.append(
             f'<a class="nav-chip" href="#{sec_id}">{sec_name} <span class="count">{count}</span></a>'
@@ -429,7 +431,7 @@ def render_html(
 
         if items:
             item_html_list: list[str] = []
-            for art in items:
+            for index, art in enumerate(items):
                 safe_url = html.escape(art.url, quote=True)
                 safe_title = html.escape(art.title)
                 date_str = html.escape(format_datetime(art.published, art.published_raw))
@@ -438,8 +440,9 @@ def render_html(
                     safe_summary = html.escape(art.summary)
                     summary_html = f'<p class="item-summary">{safe_summary}</p>'
 
+                hidden_class = " is-hidden" if index >= visible else ""
                 item_html_list.append(
-                    f"""        <article class="item">
+                    f"""        <article class="item{hidden_class}">
           <h3 class="item-title"><a href="{safe_url}" target="_blank" rel="noopener noreferrer">{safe_title}</a></h3>
           <time class="item-date">{date_str}</time>
           {summary_html}
@@ -449,15 +452,24 @@ def render_html(
         else:
             items_body = '        <p class="empty">現在、該当する記事はありません。</p>'
 
+        remaining = max(0, count - visible)
+        more_html = ""
+        if remaining:
+            more_html = f"""
+        <div class="genre-actions">
+          <button type="button" class="more-button" data-action="more">もっと見る（残り{remaining}件）</button>
+          <button type="button" class="more-button is-hidden" data-action="less">表示を減らす</button>
+        </div>"""
+        count_label = f"{visible} / {count}件" if remaining else f"{count}件"
         section_blocks.append(
-            f"""      <section class="genre" id="{sec_id}">
+            f"""      <section class="genre" id="{sec_id}" data-visible="{visible}" data-step="{visible}">
         <div class="genre-header">
           <h2>{sec_name}</h2>
-          <span class="genre-count">{count}件</span>
+          <span class="genre-count">{count_label}</span>
         </div>
         <div class="item-list">
 {items_body}
-        </div>
+        </div>{more_html}
       </section>"""
         )
 
@@ -653,6 +665,32 @@ def render_html(
       word-break: break-word;
     }}
 
+    .is-hidden {{
+      display: none !important;
+    }}
+
+    .genre-actions {{
+      display: flex;
+      gap: 8px;
+      margin-top: 10px;
+    }}
+
+    .more-button {{
+      flex: 1;
+      padding: 10px 14px;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      background: var(--surface);
+      color: var(--text);
+      font: inherit;
+      font-size: 0.88rem;
+      cursor: pointer;
+    }}
+
+    .more-button:hover {{
+      background: var(--surface-hover);
+    }}
+
     .empty {{
       margin: 0;
       padding: 14px;
@@ -709,6 +747,36 @@ def render_html(
       Generated locally from public RSS feeds ({updated_str})
     </footer>
   </div>
+  <script>
+    document.querySelectorAll('.genre').forEach(function (section) {{
+      var step = parseInt(section.dataset.step || '20', 10);
+      var initial = parseInt(section.dataset.visible || '20', 10);
+      var items = Array.from(section.querySelectorAll('.item'));
+      var countEl = section.querySelector('.genre-count');
+      var moreBtn = section.querySelector('[data-action="more"]');
+      var lessBtn = section.querySelector('[data-action="less"]');
+      if (!moreBtn) return;
+      function render(visible) {{
+        visible = Math.min(visible, items.length);
+        items.forEach(function (item, i) {{
+          item.classList.toggle('is-hidden', i >= visible);
+        }});
+        section.dataset.visible = String(visible);
+        var remaining = items.length - visible;
+        countEl.textContent = remaining > 0 ? visible + ' / ' + items.length + '件' : items.length + '件';
+        moreBtn.textContent = 'もっと見る（残り' + remaining + '件）';
+        moreBtn.classList.toggle('is-hidden', remaining <= 0);
+        lessBtn.classList.toggle('is-hidden', visible <= initial);
+      }}
+      moreBtn.addEventListener('click', function () {{
+        render(parseInt(section.dataset.visible, 10) + step);
+      }});
+      lessBtn.addEventListener('click', function () {{
+        render(initial);
+        section.scrollIntoView({{ behavior: 'smooth', block: 'start' }});
+      }});
+    }});
+  </script>
 </body>
 </html>
 """
@@ -728,7 +796,8 @@ def run(config_path: Path, output_override: Path | None = None) -> int:
         config.get("user_agent", "QuietInfoDigest/1.0 (+local-personal-rss-reader; Python-urllib)")
     )
     timeout = float(config.get("timeout_seconds", 15))
-    default_max_items = int(config.get("max_items_per_genre", 20))
+    default_max_items = int(config.get("max_items_per_genre", 60))
+    default_visible_items = int(config.get("visible_items_per_genre", 20))
     max_summary_length = int(config.get("max_summary_length", 140))
 
     output_path = output_override or (config_path.parent / config.get("output_file", "index.html"))
@@ -742,6 +811,7 @@ def run(config_path: Path, output_override: Path | None = None) -> int:
         genre_name = str(genre.get("name") or f"ジャンル {idx}")
         keywords = [str(k) for k in genre.get("keywords", [])]
         max_items = int(genre.get("max_items", default_max_items))
+        visible_items = int(genre.get("visible_items", default_visible_items))
         feeds = genre.get("feeds", [])
 
         collected: list[Article] = []
@@ -808,6 +878,7 @@ def run(config_path: Path, output_override: Path | None = None) -> int:
                 "id": genre_id,
                 "name": genre_name,
                 "articles": unique_articles,
+                "visible_items": visible_items,
             }
         )
 

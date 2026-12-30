@@ -9,6 +9,7 @@
 - ジャンルごとにセクション分けされ、各記事は「タイトル（元記事へのリンク）」「日付」「短い要約」だけを表示します
 - 目に優しいダークモード、広告や装飾なし、スマホでも見やすいレスポンシブ対応
 - 同じ記事の重複は自動で取り除かれます
+- 各ジャンル最大60件まで集め、最初は20件表示。「もっと見る」で20件ずつ古い記事まで開けます
 - 取得できないRSSがあっても、そのURLをスキップして処理は止まりません
 
 このプレーン版には、特定の人のキーワードやRSS一覧は入っていません。自分の好みに合わせて `config.json` を埋めて使ってください。
@@ -56,7 +57,8 @@ python3 fetch_digest.py --output 出力先.html     # 出力先を指定
   "id": "example",
   "name": "ジャンル名（例: 気になるニュース）",
   "keywords": ["キーワード1", "キーワード2"],
-  "max_items": 20,
+  "max_items": 60,
+  "visible_items": 20,
   "feeds": [
     {
       "name": "フィードの表示名",
@@ -72,7 +74,8 @@ python3 fetch_digest.py --output 出力先.html     # 出力先を指定
 - `id`: ジャンルの識別子（半角英数字とハイフン。ページ内の見出しリンクに使われます）
 - `name`: ページに表示されるジャンル名
 - `keywords`: このジャンルで拾いたいキーワード。`filter_by_keywords` が `true` のフィードでは、タイトルや要約にキーワードを含む記事だけが採用されます
-- `max_items`: そのジャンルに表示する最大件数（省略時は全体設定の `max_items_per_genre`）
+- `max_items`: そのジャンルに集める最大件数（省略時は全体設定の `max_items_per_genre`、既定60件）
+- `visible_items`: 最初に表示する件数（省略時は全体設定の `visible_items_per_genre`、既定20件）。残りは「もっと見る」で同じ件数ずつ開きます
 - `feeds`: RSSフィードの一覧
   - `name`: 表示名（自由）
   - `url`: RSSのURL
@@ -82,7 +85,8 @@ python3 fetch_digest.py --output 出力先.html     # 出力先を指定
 全体設定（ファイルの上の方）:
 
 - `site_title` / `site_subtitle`: ページのタイトルと副題
-- `max_items_per_genre`: ジャンルごとの既定の最大件数
+- `max_items_per_genre`: ジャンルごとの既定の最大件数（既定60件）
+- `visible_items_per_genre`: ジャンルごとの既定の初期表示件数（既定20件）
 - `max_summary_length`: 要約の最大文字数
 - `timeout_seconds`: 1フィードあたりの取得タイムアウト（秒）
 
